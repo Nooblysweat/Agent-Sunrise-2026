@@ -43,9 +43,10 @@ if(o&&keys.every(k=>num(o[k])!==null)){
  v.count=num(o.count)??total;v.traffic=num(o.etv);v.bands=[{label:'Positions 1–3',count:top3},{label:'Positions 4–10',count:o.pos_4_10},{label:'Positions 11–20',count:o.pos_11_20},{label:'Positions 21–100',count:total-top10-o.pos_11_20}];
  v.status=total>0?'complete':'no_coverage';
  if(total>0){v.rankScore=Math.round((top10*100+o.pos_11_20*65+o.pos_21_30*35)/total);v.combinedScore=Math.round(.3*technicalScore+.7*v.rankScore);v.note='Google organic ranking distribution from DataForSEO’s South African English database, refreshed weekly. Traffic is estimated, not measured. Visibility score reflects the share of tracked rankings in stronger positions; it does not measure all possible customer searches.';}
- else v.note='No organic rankings are recorded in this database for this domain and market. This does not prove the site is absent from Google. Technical SEO only contributes to the overall score.';
+ else v.note='Your website has limited recorded Google discoverability in our South African search intelligence database. Agent Sunrise can help you investigate and improve your visibility. This does not prove the site is absent from Google. Technical SEO only contributes to the overall score.';
 }}
 if(v.count===null&&keywords.status==='fulfilled'&&v.rows.length)v.count=num(keywords.value?.total_count);
+if(v.status==='unavailable'&&overview.status==='fulfilled'&&keywords.status==='fulfilled'&&overview.value?.items_count===0&&keywords.value?.items_count===0){v.status='no_coverage';v.note='Your website has limited recorded Google discoverability in our South African search intelligence database. This is an opportunity to investigate and strengthen your online visibility. Agent Sunrise can help. No recorded rankings does not mean zero Google visits; technical SEO only contributes to your overall score.';}
 if(v.status==='unavailable'&&v.rows.length)v.note='Sample keyword rankings are available, but the domain-wide distribution is unavailable. Technical SEO only is included in the overall score.';
 return v;
 }
