@@ -48,16 +48,25 @@ if(!visibility.suggestions.length){result.note='No sufficiently clear service ph
 const queries=visibility.suggestions.slice(0,3).map(q=>(q+(visibility.area&&!q.toLowerCase().includes(visibility.area.toLowerCase())?' '+visibility.area:'')).slice(0,160));
 const target=organicDomain(domain);
 result.rows=await Promise.all(queries.map(async keyword=>{
-try{
-const response=await fetch('https://api.dataforseo.com/v3/serp/google/organic/live/advanced',{method:'POST',headers:{Authorization:'Basic '+Buffer.from(login+':'+password).toString('base64'),'Content-Type':'application/json'},body:JSON.stringify([{keyword,location_name:'South Africa',language_code:'en',device:'mobile',os:'android',depth:30,max_crawl_pages:3}]),signal:AbortSignal.timeout(45000)});
+const targetMatch=h=>h===target||h.endsWith('.'+target);
+async function request(depth,pages){
+const response=await fetch('https://api.dataforseo.com/v3/serp/google/organic/live/advanced',{method:'POST',headers:{Authorization:'Basic '+Buffer.from(login+':'+password).toString('base64'),'Content-Type':'application/json'},body:JSON.stringify([{keyword,location_name:'South Africa',language_code:'en',device:'mobile',os:'android',depth,max_crawl_pages:pages}]),signal:AbortSignal.timeout(22000)});
 if(!response.ok)throw Error('HTTP '+response.status);
-const j=await response.json();const t=j.tasks?.[0],s=t?.result?.[0];if(j.status_code!==20000||t?.status_code!==20000||!s||!Array.isArray(s.items))throw Error('Provider status '+(t?.status_code??j.status_code));
-const organic=s.items.filter(x=>x.type==='organic'&&Number.isInteger(x.rank_group)&&x.rank_group>0&&x.rank_group<=30).sort((a,b)=>a.rank_group-b.rank_group);
-const matches=organic.filter(x=>{const h=organicDomain(x.domain||x.url||'');return h===target||h.endsWith('.'+target)});
-const found=matches[0],covered=organic.reduce((n,x)=>Math.max(n,x.rank_group),0);
-const competitors=[...new Set(organic.filter(x=>x.rank_group<(found?.rank_group??31)).map(x=>organicDomain(x.domain||x.url||'')).filter(h=>h&&h!==target&&!h.endsWith('.'+target)))].slice(0,3);
-if(!found&&covered<30)return {keyword,status:organic.length?'not_found_in_returned':'incomplete',position:null,covered,competitors,cost:Number(t.cost)||0};
-return {keyword,status:found?'ranked':'outside_top_30',position:found?.rank_group??null,covered,competitors,cost:Number(t.cost)||0};
+const j=await response.json(),t=j.tasks?.[0],s=t?.result?.[0],status=t?.status_code??j.status_code;
+const items=Array.isArray(s?.items)?s.items:[];
+console.info('WebScan SERP response',JSON.stringify({status,taskId:t?.id,depth,pages,items:items.length,organic:items.filter(x=>x.type==='organic').length,cost:t?.cost}));
+return {status,items,cost:Number(t?.cost)||0,taskId:t?.id};
+}
+try{
+let data=await request(30,3);
+if([40101,40103,40106,50401].includes(data.status)&&!data.items.length){data=await request(10,1);}
+if(![20000,40106].includes(data.status))return {keyword,status:'unavailable',position:null,competitors:[],providerCode:data.status};
+const organic=data.items.filter(x=>x.type==='organic'&&Number.isInteger(x.rank_group)&&x.rank_group>0&&x.rank_group<=30).sort((a,b)=>a.rank_group-b.rank_group);
+const domainOf=x=>organicDomain(x.domain||x.url||'');
+const found=organic.find(x=>targetMatch(domainOf(x))),covered=organic.reduce((n,x)=>Math.max(n,x.rank_group),0);
+const unresolved=organic.some(x=>/^google\./i.test(domainOf(x))&&/\/goto\b/i.test(x.url||''));
+const competitors=[...new Set(organic.filter(x=>x.rank_group<(found?.rank_group??31)).map(domainOf).filter(h=>h&&!targetMatch(h)&&!/^google\./i.test(h)))].slice(0,3);
+return {keyword,status:found?'ranked':covered>=30&&!unresolved?'outside_top_30':organic.length?'not_found_in_returned':'incomplete',position:found?.rank_group??null,covered,competitors,providerCode:data.status,cost:data.cost};
 }catch(e){console.warn('WebScan ranking provider unavailable',String(e.message).slice(0,120));return {keyword,status:'unavailable',position:null,competitors:[]}}
 }));
 const valid=result.rows.filter(x=>x.status==='ranked'||x.status==='outside_top_30');
